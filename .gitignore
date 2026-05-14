@@ -1,0 +1,23 @@
+# Entorno virtual
+venv/
+.env/
+
+# Python
+__pycache__/
+*.pyc
+
+# Modelos IA
+*.h5
+*.keras
+*.pt
+
+# Imágenes temporales
+*.png
+*.jpg
+*.jpeg
+
+# VSCode
+.vscode/
+
+# Jupyter
+.ipynb_checkpoints/
