@@ -92,13 +92,12 @@ python main.py
 
 ### Estructura de carpetas requeridas:
 ```
-LabChampiñones/
+LabChampinones/
 ├── dataset/
 │   └── entrenamiento/
 │       ├── sanos/          (imágenes de champiñones sanos)
 │       └── enfermos/       (imágenes de champiñones enfermos)
 ├── Pruebas/               (opcional: imágenes para pruebas)
-├── Scripts/               (versiones anteriores)
 ├── image_processor.py
 ├── neural_network_trainer.py
 ├── mushroom_application.py
@@ -106,14 +105,7 @@ LabChampiñones/
 └── pesos_red.txt          (generado después de entrenar)
 ```
 
-## Ventajas de la refactorización POO
 
-1. **Modularidad**: Cada clase tiene una responsabilidad única
-2. **Reutilización**: Clases pueden usarse independientemente
-3. **Mantenibilidad**: Código más organizado y fácil de debugear
-4. **Escalabilidad**: Fácil agregar nuevas funcionalidades
-5. **Testabilidad**: Clases pueden testearse aisladamente
-6. **Documentación**: Cada método está documentado
 
 ## Parámetros de entrenamiento
 
@@ -131,17 +123,3 @@ LabChampiñones/
 - PIL (Pillow)
 - scikit-image
 
-## Cambios respecto a lab_champi_v2.py
-
-1. ✅ Código separado en 4 archivos + 1 principal
-2. ✅ Estructura POO clara con 3 clases principales
-3. ✅ Mejor organización de métodos
-4. ✅ Funcionalidad idéntica preservada
-5. ✅ Archivos generados automáticamente desde main.py
-6. ✅ Sin cambios en el comportamiento del sistema
-
-## Notas
-
-- El archivo `lab_champi_v2.py` puede ser mantenido como referencia
-- Los pesos entrenados se guardan en `pesos_red.txt`
-- La aplicación es completamente funcional con la nueva estructura
