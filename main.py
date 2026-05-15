@@ -8,6 +8,7 @@ from tkinter import filedialog, messagebox
 import cv2
 import numpy as np
 import os
+from typing import Optional, Tuple
 
 from image_processor import ImageProcessor
 from neural_network_trainer import NeuralNetworkTrainer
@@ -274,7 +275,6 @@ class AppChampinones:
         left_frame.grid(row=0, column=0, sticky="nsew", padx=(0, 7), pady=(0, 0))
         left_frame.grid_rowconfigure(0, weight=0)
         left_frame.grid_rowconfigure(1, weight=2)
-        left_frame.grid_rowconfigure(2, weight=1)
         left_frame.grid_columnconfigure(0, weight=1)
 
         tk.Label(left_frame, text="MSE vs Épocas", font=("Arial", 11, "bold"), 
@@ -283,23 +283,8 @@ class AppChampinones:
         self.train_canvas.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
         self._draw_canvas_axes()
 
-        # Cuadro de estado del MSE
-        mse_status_frame = tk.Frame(left_frame, bg=self.LIGHT_BG, bd=1, relief="solid")
-        mse_status_frame.grid(row=2, column=0, sticky="nsew", padx=10, pady=(0, 10))
-        mse_status_frame.grid_rowconfigure(1, weight=1)
-        mse_status_frame.grid_columnconfigure(0, weight=1)
-
-        tk.Label(mse_status_frame, text="Estado del MSE por Época", font=("Arial", 9, "bold"), 
-                 bg=self.LIGHT_BG, fg=self.PRIMARY_COLOR).grid(row=0, column=0, sticky="w", padx=10, pady=(8, 2))
-        mse_scroll = tk.Scrollbar(mse_status_frame)
-        mse_scroll.grid(row=1, column=1, sticky="ns", padx=(0, 10), pady=10)
-        self.mse_status_log = tk.Text(mse_status_frame, height=6, bg="white", fg=self.TEXT_COLOR, 
-                                       font=("Courier", 8), yscrollcommand=mse_scroll.set, wrap="none")
-        self.mse_status_log.grid(row=1, column=0, sticky="nsew", padx=(10, 0), pady=10)
-        mse_scroll.config(command=self.mse_status_log.yview)
-
         log_frame = tk.Frame(left_frame, bg=self.LIGHT_BG, bd=1, relief="solid")
-        log_frame.grid(row=3, column=0, sticky="nsew", padx=10, pady=(0, 10))
+        log_frame.grid(row=2, column=0, sticky="nsew", padx=10, pady=(0, 10))
         log_frame.grid_rowconfigure(1, weight=1)
         log_frame.grid_columnconfigure(0, weight=1)
 
@@ -340,10 +325,7 @@ class AppChampinones:
     def procesar_dataset(self):
         """Procesa todo el dataset y lo guarda para entrenamientos posteriores."""
         try:
-            base_dir = os.path.dirname(os.path.abspath(__file__))
-            path_sanos = os.path.join(base_dir, "dataset", "entrenamiento", "sanos")
-            path_enfermos = os.path.join(base_dir, "dataset", "entrenamiento", "enfermos")
-            dataset_cache = os.path.join(base_dir, "dataset_cache.pkl")
+            path_sanos, path_enfermos, dataset_cache = self._obtener_rutas_dataset()
 
             if not os.path.isdir(path_sanos) or not os.path.isdir(path_enfermos):
                 messagebox.showerror("Error", "No se encontraron las carpetas de dataset.")
@@ -363,11 +345,14 @@ class AppChampinones:
                 self.process_dataset_button.config(state="normal")
                 return
             
+            sanas = np.sum(Y == 0)
+            enfermas = np.sum(Y == 1)
+            
             self.dataset_status_label.config(
-                text=f"✓ Dataset procesado: {len(X)} imágenes ({np.sum(Y==0)} sanas, {np.sum(Y==1)} enfermas)",
+                text=f"✓ Dataset procesado: {len(X)} imágenes ({sanas} sanas, {enfermas} enfermas)",
                 fg="#27ae60"
             )
-            messagebox.showinfo("Éxito", f"Dataset procesado correctamente:\n- {len(X)} imágenes totales\n- {np.sum(Y==0)} sanas\n- {np.sum(Y==1)} enfermas")
+            messagebox.showinfo("Éxito", f"Dataset procesado correctamente:\n- {len(X)} imágenes totales\n- {sanas} sanas\n- {enfermas} enfermas")
             self.process_dataset_button.config(state="normal")
             
         except KeyboardInterrupt:
@@ -408,13 +393,12 @@ class AppChampinones:
                 messagebox.showerror("Error", "Ingrese valores numéricos válidos para los parámetros.")
                 return
 
-            lambda_reg = 0.01
+            lambda_reg = 0.05
             epochs = max(100, min(epochs, 1000))
             self.ent_epochs.delete(0, tk.END)
             self.ent_epochs.insert(0, str(epochs))
 
-            base_dir = os.path.dirname(os.path.abspath(__file__))
-            dataset_cache = os.path.join(base_dir, "dataset_cache.pkl")
+            _, _, dataset_cache = self._obtener_rutas_dataset()
 
             # Cargar dataset preprocesado
             X, Y = self.image_processor.cargar_dataset_procesado(dataset_cache)
@@ -435,9 +419,6 @@ class AppChampinones:
             self.train_log.config(state="normal")
             self.train_log.delete("1.0", "end")
             self.train_log.config(state="disabled")
-            self.mse_status_log.config(state="normal")
-            self.mse_status_log.delete("1.0", "end")
-            self.mse_status_log.config(state="disabled")
             self.error_history = []
             self._append_train_log(f"Entrenamiento iniciado: {len(X_train)} patrones de entrenamiento, {len(X_test)} de prueba")
 
@@ -466,6 +447,7 @@ class AppChampinones:
             accuracy, precision, recall, f1 = resultado['accuracy'], resultado['precision'], resultado['recall'], resultado['f1']
 
             # Guardar pesos
+            base_dir = os.path.dirname(os.path.abspath(__file__))
             pesos_path = os.path.join(base_dir, "pesos_red.txt")
             self.nn_trainer.W1 = resultado['W1']
             self.nn_trainer.b1 = resultado['b1']
@@ -479,24 +461,7 @@ class AppChampinones:
             for widget in self.metrics_frame.winfo_children():
                 widget.destroy()
             
-            tk.Label(self.metrics_frame, text="MATRIZ DE CONFUSIÓN", font=("Arial", 10, "bold"), 
-                    bg="white", fg=self.PRIMARY_COLOR).pack(anchor="w", padx=5, pady=(5, 3))
-            tk.Label(self.metrics_frame, text=f"✓ VP: {tp}  ✗ FP: {fp}", font=("Arial", 9), 
-                    bg="white", fg="#27ae60").pack(anchor="w", padx=10)
-            tk.Label(self.metrics_frame, text=f"✗ FN: {fn}  ✓ VN: {tn}", font=("Arial", 9), 
-                    bg="white", fg="#e74c3c").pack(anchor="w", padx=10)
-            
-            tk.Label(self.metrics_frame, text="", bg="white").pack()
-            tk.Label(self.metrics_frame, text="MÉTRICAS DE RENDIMIENTO", font=("Arial", 10, "bold"), 
-                    bg="white", fg=self.PRIMARY_COLOR).pack(anchor="w", padx=5, pady=(5, 3))
-            tk.Label(self.metrics_frame, text=f"📊 Precisión: {precision:.4f} ({precision*100:.2f}%)", 
-                    font=("Arial", 9), bg="white", fg="#3498db").pack(anchor="w", padx=10)
-            tk.Label(self.metrics_frame, text=f"🎯 Recall: {recall:.4f} ({recall*100:.2f}%)", 
-                    font=("Arial", 9), bg="white", fg="#3498db").pack(anchor="w", padx=10)
-            tk.Label(self.metrics_frame, text=f"⚖️ F1-Score: {f1:.4f}", 
-                    font=("Arial", 9), bg="white", fg="#3498db").pack(anchor="w", padx=10)
-            tk.Label(self.metrics_frame, text=f"🏆 Accuracy: {accuracy:.2f}%", 
-                    font=("Arial", 9, "bold"), bg="white", fg=self.ACCENT_COLOR).pack(anchor="w", padx=10)
+            self._mostrar_metricas_entrenamiento(tp, fp, tn, fn, accuracy, precision, recall, f1, resultado)
             
             self.train_info_label.config(text=f"Entrenamiento finalizado. Epochs: {resultado['epochs']} | Accuracy Test: {accuracy:.2f}%")
             self._append_train_log(f"Entrenamiento finalizado. Epochs: {resultado['epochs']} | Accuracy Test: {accuracy:.2f}%")
@@ -511,6 +476,37 @@ class AppChampinones:
             self.train_info_label.config(text="Error durante el entrenamiento")
             self.reiniciar_botones_entrenamiento()
             return
+    
+    def _mostrar_metricas_entrenamiento(self, tp, fp, tn, fn, accuracy, precision, recall, f1, resultado):
+        """Muestra métricas de entrenamiento en el panel de métricas."""
+        tk.Label(self.metrics_frame, text="MATRIZ DE CONFUSIÓN", font=("Arial", 10, "bold"), 
+                bg="white", fg=self.PRIMARY_COLOR).pack(anchor="w", padx=5, pady=(5, 3))
+        tk.Label(self.metrics_frame, text=f"✓ VP: {tp}  ✗ FP: {fp}", font=("Arial", 9), 
+                bg="white", fg="#27ae60").pack(anchor="w", padx=10)
+        tk.Label(self.metrics_frame, text=f"✗ FN: {fn}  ✓ VN: {tn}", font=("Arial", 9), 
+                bg="white", fg="#e74c3c").pack(anchor="w", padx=10)
+        
+        tk.Label(self.metrics_frame, text="", bg="white").pack()
+        tk.Label(self.metrics_frame, text="MÉTRICAS DE RENDIMIENTO", font=("Arial", 10, "bold"), 
+                bg="white", fg=self.PRIMARY_COLOR).pack(anchor="w", padx=5, pady=(5, 3))
+        tk.Label(self.metrics_frame, text=f"📊 Precisión: {precision:.4f} ({precision*100:.2f}%)", 
+                font=("Arial", 9), bg="white", fg="#3498db").pack(anchor="w", padx=10)
+        tk.Label(self.metrics_frame, text=f"🎯 Recall: {recall:.4f} ({recall*100:.2f}%)", 
+                font=("Arial", 9), bg="white", fg="#3498db").pack(anchor="w", padx=10)
+        tk.Label(self.metrics_frame, text=f"⚖️ F1-Score: {f1:.4f}", 
+                font=("Arial", 9), bg="white", fg="#3498db").pack(anchor="w", padx=10)
+        tk.Label(self.metrics_frame, text=f"🏆 Accuracy: {accuracy:.2f}%", 
+                font=("Arial", 9, "bold"), bg="white", fg=self.ACCENT_COLOR).pack(anchor="w", padx=10)
+        
+        tk.Label(self.metrics_frame, text="", bg="white").pack()
+        tk.Label(self.metrics_frame, text="GENERALIZACIÓN", font=("Arial", 10, "bold"), 
+                bg="white", fg=self.PRIMARY_COLOR).pack(anchor="w", padx=5, pady=(5, 3))
+        train_acc_final = resultado['train_acc_history'][-1] if resultado['train_acc_history'] else 0
+        test_acc_final = resultado['test_acc_history'][-1] if resultado['test_acc_history'] else 0
+        tk.Label(self.metrics_frame, text=f"📈 Accuracy Entrenamiento: {train_acc_final:.2f}%", 
+                font=("Arial", 9), bg="white", fg="#9b59b6").pack(anchor="w", padx=10)
+        tk.Label(self.metrics_frame, text=f"📊 Accuracy Test: {test_acc_final:.2f}%", 
+                font=("Arial", 9), bg="white", fg="#2980b9").pack(anchor="w", padx=10)
 
     def _draw_canvas_axes(self):
         """Dibuja los ejes del gráfico de entrenamiento."""
@@ -546,9 +542,9 @@ class AppChampinones:
             self.train_canvas.create_oval(x - 2, y - 2, x + 2, y + 2, fill="red")
 
     def open_application_window(self):
-        """Abre ventana de aplicación y conteo."""
+        """Abre ventana de detección, conteo y clasificación."""
         app_win = tk.Toplevel(self.root)
-        app_win.title("Aplicación y Conteo Real")
+        app_win.title("Detección y Clasificación de Champiñones")
         app_win.geometry("1200x700")
         app_win.minsize(1000, 650)
         app_win.resizable(True, True)
@@ -558,7 +554,7 @@ class AppChampinones:
         header = tk.Frame(app_win, bg=self.PRIMARY_COLOR, height=60)
         header.pack(fill="x", padx=0, pady=0)
         header.pack_propagate(False)
-        tk.Label(header, text="APLICACIÓN Y CONTEO REAL", font=("Arial", 14, "bold"), 
+        tk.Label(header, text="DETECCIÓN Y CLASIFICACIÓN DE CHAMPIÑONES", font=("Arial", 14, "bold"), 
                 bg=self.PRIMARY_COLOR, fg="white").pack(pady=10)
 
         content = tk.Frame(app_win, bg=self.BG_COLOR)
@@ -566,12 +562,12 @@ class AppChampinones:
 
         btn_frame = tk.Frame(content, bg=self.BG_COLOR)
         btn_frame.pack(fill="x", pady=(0, 10))
-        tk.Button(btn_frame, text="📁 Seleccionar imagen para conteo", 
+        tk.Button(btn_frame, text="📁 Seleccionar imagen", 
                  command=lambda: self.gui_aplicacion(app_win, content), 
                  font=("Arial", 10, "bold"), bg=self.SECONDARY_COLOR, fg="white", 
                  activebackground="#2980b9", relief="flat", padx=15, pady=8).pack(side="left")
         
-        self.app_status_label = tk.Label(content, text="No hay imagen clasificada", wraplength=1180, 
+        self.app_status_label = tk.Label(content, text="No hay imagen procesada", wraplength=1180, 
                                         justify="left", bg=self.BG_COLOR, fg=self.TEXT_COLOR, font=("Arial", 9))
         self.app_status_label.pack(pady=(0, 10), anchor="w")
         
@@ -579,36 +575,54 @@ class AppChampinones:
         self.app_image_label.pack(padx=5, pady=5, fill="both", expand=True)
 
     def gui_aplicacion(self, win, content):
-        """Procesa imagen para conteo y clasificación."""
+        """Detecta, cuenta y clasifica champiñones en una imagen."""
         try:
-            base_dir = os.path.dirname(os.path.abspath(__file__))
-            pesos_path = os.path.join(base_dir, "pesos_red.txt")
-            if not os.path.exists(pesos_path):
-                messagebox.showerror("Error", "Entrene la red primero", parent=win)
-                return
-
+            W1, b1, W2, b2 = self._cargar_pesos_red()
             file_path = filedialog.askopenfilename(parent=win, filetypes=[("Images", "*.jpg *.png *.jpeg *.bmp")])
             if not file_path:
                 return
 
-            W1, b1, W2, b2 = NeuralNetworkTrainer.cargar_pesos(pesos_path)
+            img = self._procesar_imagen(file_path)
+            self.app_status_label.config(text="Procesando imagen...")
+            self.root.update_idletasks()
 
-            img = self.image_processor.leer_imagen(file_path)
-            if img is None:
-                messagebox.showerror("Error", f"No se pudo abrir la imagen:\n{file_path}", parent=win)
-                return
-
-            # Aplicar clasificación
-            resultado_img, estadisticas = self.mushroom_app.aplicar_clasificacion(
-                img, W1, b1, W2, b2, self.image_processor.preprocesar_imagen
-            )
-
-            # Actualizar interfaz
+            # Detectar y contar
+            sobel, segmentada = self.mushroom_app.preprocess_for_mushroom_detection(img)
+            detections = self.mushroom_app.detect_mushrooms_from_preprocessing(sobel, segmentada)
+            
+            # Clasificar cada champiñón
+            resultado_img = img.copy()
+            objetos_clasificados = []
+            
+            for x, y, w, h in detections:
+                patch = img[y:y+h, x:x+w]
+                resultado = self.mushroom_app._classify_region(patch, W1, b1, W2, b2, self.image_processor.preprocesar_imagen)
+                if resultado is not None:
+                    label, color, score = resultado
+                    objetos_clasificados.append((x, y, w, h, label, color, score))
+            
+            # Anotar resultado
+            for idx, (x, y, w, h, label, color, score) in enumerate(objetos_clasificados, 1):
+                confidence = (1 - score) * 100 if label == "Sano" else score * 100
+                cv2.rectangle(resultado_img, (x, y), (x+w, y+h), color, 2)
+                label_str = f"{idx}: {label} ({confidence:.0f}%)"
+                (text_w, text_h), baseline = cv2.getTextSize(label_str, cv2.FONT_HERSHEY_SIMPLEX, 0.55, 2)
+                label_y = max(y - 8, text_h + 8)
+                cv2.rectangle(resultado_img, (x, label_y - text_h - 8), (x + text_w + 8, label_y + 2), color, -1)
+                cv2.putText(resultado_img, label_str, (x + 4, label_y - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2)
+            
+            # Estadísticas
+            sanos = sum(1 for _, _, _, _, label, _, _ in objetos_clasificados if label == "Sano")
+            enfermos = sum(1 for _, _, _, _, label, _, _ in objetos_clasificados if label == "Enfermo")
+            
+            confianza_sanos = [(1 - s) * 100 for _, _, _, _, label, _, s in objetos_clasificados if label == "Sano"]
+            confianza_enfermos = [s * 100 for _, _, _, _, label, _, s in objetos_clasificados if label == "Enfermo"]
+            
+            conf_sanos_prom = np.mean(confianza_sanos) if confianza_sanos else 0
+            conf_enfermos_prom = np.mean(confianza_enfermos) if confianza_enfermos else 0
+            
             self.app_status_label.config(
-                text=f"Imagen: {estadisticas['w_img']}x{estadisticas['h_img']} | "
-                     f"Detectados: {estadisticas['total_clasificados']} | "
-                 f"Sanos: {estadisticas['sanos']} ({estadisticas['conf_sanos']:.1f}%) | "
-                 f"Enfermos: {estadisticas['enfermos']} ({estadisticas['conf_enfermos']:.1f}%)"
+                text=f"Imagen: {resultado_img.shape[1]}x{resultado_img.shape[0]} | Total: {len(objetos_clasificados)} | Sanos: {sanos} ({conf_sanos_prom:.1f}%) | Enfermos: {enfermos} ({conf_enfermos_prom:.1f}%)"
             )
             
             result_img = self.image_processor.cv2_to_tk(resultado_img)
@@ -617,11 +631,44 @@ class AppChampinones:
             self.root.update_idletasks()
         
         except KeyboardInterrupt:
-            self.app_status_label.config(text="Operación cancelada por el usuario")
+            self.app_status_label.config(text="Operación cancelada")
             return
         except Exception as e:
-            messagebox.showerror("Error", f"Error en la clasificación:\n{str(e)}")
+            messagebox.showerror("Error", f"Error: {str(e)}")
             return
+
+    # ==================== MÉTODOS AUXILIARES PARA PROCESAMIENTO ====================
+    
+    def _cargar_pesos_red(self):
+        """Carga los pesos de la red neuronal entrenada."""
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        pesos_path = os.path.join(base_dir, "pesos_red.txt")
+        
+        if not os.path.exists(pesos_path):
+            raise FileNotFoundError("Los pesos de la red no existen. Entrene la red primero.")
+        
+        W1, b1, W2, b2 = NeuralNetworkTrainer.cargar_pesos(pesos_path)
+        return W1, b1, W2, b2
+    
+    def _procesar_imagen(self, file_path: str) -> Optional[np.ndarray]:
+        """Lee una imagen desde archivo."""
+        img = self.image_processor.leer_imagen(file_path)
+        if img is None:
+            raise FileNotFoundError(f"No se pudo abrir la imagen: {file_path}")
+        return img
+    
+    def _obtener_ruta_dataset_cache(self) -> str:
+        """Obtiene la ruta del cache del dataset."""
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        return os.path.join(base_dir, "dataset_cache.pkl")
+    
+    def _obtener_rutas_dataset(self) -> Tuple[str, str, str]:
+        """Obtiene las rutas de dataset."""
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        path_sanos = os.path.join(base_dir, "dataset", "entrenamiento", "sanos")
+        path_enfermos = os.path.join(base_dir, "dataset", "entrenamiento", "enfermos")
+        dataset_cache = self._obtener_ruta_dataset_cache()
+        return path_sanos, path_enfermos, dataset_cache
 
 
 def main():
